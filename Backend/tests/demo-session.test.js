@@ -1,0 +1,13 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {session,book,act,rate}=require('../services/demo-session');
+const {roadRoute}=require('../services/demo-routing');
+const lib=Promise.all([import('../../frontend/src/lib/demo.mjs'),import('../../frontend/src/lib/planner.mjs')]);
+async function fixture(){const [d,p]=await lib,s=session(),from=p.landmarks[0],to=p.landmarks[1],vehicle=d.vehicles[0],quote=p.fareFor(p.estimate(from,to),vehicle);return {d,p,s,from,to,vehicle,quote,party:1};}
+test('sessions isolated and cookie token resumes same session',()=>{const a=session(),b=session();assert.notEqual(a.id,b.id);assert.equal(session(a.id),a);});
+test('booking prevents duplicate active rides',async()=>{const f=await fixture();book(f.s,f);assert.throws(()=>book(f.s,f),/current ride/);});
+test('server lifecycle rejects stale and foreign ids, records once',async()=>{const f=await fixture();const r=book(f.s,f);assert.throws(()=>act(f.s,'wrong','requested','next',f.d.advance));assert.throws(()=>act(f.s,r.id,'assigned','next',f.d.advance));for(const status of ['requested','assigned','arrived','ongoing'])act(f.s,r.id,status,'next',f.d.advance);assert.equal(f.s.history.length,1);assert.equal(f.s.ride.status,'completed');assert.throws(()=>act(f.s,r.id,'completed','next',f.d.advance));rate(f.s,r.id,5);assert.equal(f.s.history[0].rating,5);});
+test('OSRM response normalized, no key needed, and cached',async()=>{const f=await fixture();let calls=0;const opts={enabled:true,fetcher:async(url,options)=>{calls++;assert.match(url,/router\.project-osrm\.org/);assert.match(url,/geometries=geojson/);assert.equal(options.headers.Authorization,undefined);return {ok:true,json:async()=>({code:'Ok',routes:[{distance:2340,duration:601,geometry:{coordinates:[[77.2,28.6],[77.3,28.7]]}}]})};}};const route=await roadRoute(f.from,f.to,opts);assert.equal(await roadRoute(f.from,f.to,opts),route);assert.equal(calls,1);assert.equal(route.distance,2.3);assert.equal(route.minutes,11);assert.equal(route.source,'osrm');assert.deepEqual(route.path[0],{lat:28.6,lng:77.2});await assert.rejects(roadRoute(f.to,f.from,opts),/Routing is busy/);});
+test('disabled routing returns no road route',async()=>{const f=await fixture();assert.equal(await roadRoute(f.from,f.to,{enabled:false}),null);});
+
+test('booking records city for history',async()=>{const f=await fixture();assert.equal(book(f.s,f).cityId,'delhi');});
+test('OSRM blocks intercity pairs before requesting upstream',async()=>{const f=await fixture();await assert.rejects(roadRoute(f.from,f.p.cityLandmarks('mumbai')[0],{enabled:true,fetcher:()=>{throw Error('unexpected network call');}}),/same city/);});

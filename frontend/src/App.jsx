@@ -1,8 +1,8 @@
 import React, { useContext } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import Start from './pages/Start'
-import { Navigate } from 'react-router-dom'
 import Demo from './pages/Demo'
+import MobilityShell from './components/MobilityShell'
 import './demo.css'
 import UserLogin from './pages/UserLogin'
 import UserSignup from './pages/UserSignup'
@@ -20,7 +20,7 @@ import 'remixicon/fonts/remixicon.css'
 
 const App = () => {
 
-  if (import.meta.env.VITE_PUBLIC_DEMO === "true") return <Routes><Route path="/" element={<Demo />} /><Route path="/demo" element={<Demo />} /><Route path="*" element={<Navigate to="/demo" replace />} /></Routes>
+  if (import.meta.env.VITE_PUBLIC_DEMO === "true") return <Routes><Route path="/*" element={<MobilityShell />} /></Routes>
   return (
     <div>
       <Routes>

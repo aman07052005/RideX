@@ -14,10 +14,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 make g+
 COPY Backend/ ./
 
 FROM node:22-bookworm-slim
-ENV NODE_ENV=production DEMO_ONLY=true PORT=3000
+ENV NODE_ENV=production DEMO_ONLY=true PORT=3000 OSRM_ENABLED=true
 WORKDIR /app
 COPY --from=backend-build --chown=node:node /app/Backend ./Backend
 COPY --from=frontend-build --chown=node:node /app/frontend/dist ./frontend/dist
+COPY --from=frontend-build --chown=node:node /app/frontend/src/lib ./frontend/src/lib
 USER node
 EXPOSE 3000
 WORKDIR /app/Backend

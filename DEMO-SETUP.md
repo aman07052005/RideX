@@ -30,3 +30,5 @@ Open http://localhost:3000 and http://localhost:3000/health. Verify `/users/prof
 ## Engineering scope
 
 This phase fixes the Linux filename mismatch, adds conditional MongoDB status updates (pending -> accepted -> ongoing -> completed), limits the OTP returned to drivers, and introduces an independent browser-only demo. It is not yet a verified production-ready MERN ride booking system. Existing live Socket.IO authentication, Google Maps integration, user/driver authorization, and backend integration tests still need work before public live mode. The demo dashboard is derived from browser-local trips, not real fleet analytics. The actual application build, Docker build and browser behavior should be checked locally before cloud deployment.
+
+> Updated setup: see [RIDEX_MOBILITY_LAB.md](RIDEX_MOBILITY_LAB.md) for the Leaflet + server-backed sandbox. The earlier browser-only steps below describe Phase 1.

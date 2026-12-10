@@ -5,6 +5,10 @@ const fs = require('node:fs');
 const app = express();
 const demoOnly = process.env.DEMO_ONLY === 'true';
 app.disable('x-powered-by');
+app.use('/api/demo', require('./routes/demo.routes'));
+app.use('/api/demo', (req,res)=>res.status(404).json({message:'Demo endpoint not found'}));
+if(process.env.WORKSPACE_ENABLED==='true') app.use('/api/workspace',require('./routes/workspace.routes'));
+app.use('/api/workspace',(req,res)=>res.status(404).json({message:'Workspace disabled or endpoint not found.'}));
 app.get('/health', (req, res) => res.json({ status: 'ok', mode: demoOnly ? 'demo' : 'development' }));
 if (!demoOnly) {
     const cors = require('cors');

@@ -1,0 +1,10 @@
+const mongoose=require('mongoose');
+const {Schema}=mongoose;
+const accountSchema=new Schema({name:{type:String,required:true},email:{type:String,required:true,unique:true},passwordHash:{type:String,required:true,select:false},role:{type:String,enum:['rider','driver','admin'],required:true},cityId:{type:String,default:'delhi'}},{timestamps:true});
+const rideSchema=new Schema({riderId:{type:Schema.Types.ObjectId,required:true},driverId:{type:Schema.Types.ObjectId,default:null},cityId:{type:String,required:true},fromId:String,toId:String,from:String,to:String,vehicle:String,vehicleId:String,party:Number,distance:Number,minutes:Number,fare:Number,source:String,status:{type:String,enum:['requested','assigned','arrived','ongoing','completed','cancelled'],required:true},active:{type:Boolean,required:true},rating:{type:Number,min:1,max:5}},{timestamps:true});
+rideSchema.index({riderId:1},{unique:true,partialFilterExpression:{active:true}});
+rideSchema.index({driverId:1},{unique:true,partialFilterExpression:{active:true,driverId:{$type:'objectId'}}});
+rideSchema.index({cityId:1,status:1,createdAt:-1});
+rideSchema.index({riderId:1,createdAt:-1});
+rideSchema.index({driverId:1,createdAt:-1});
+module.exports={Account:mongoose.model('WorkspaceAccount',accountSchema),Ride:mongoose.model('WorkspaceRide',rideSchema)};
