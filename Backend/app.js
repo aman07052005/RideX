@@ -1,35 +1,31 @@
-const dotenv = require('dotenv');
-dotenv.config();
+require('dotenv').config();
 const express = require('express');
-const cors = require('cors');
+const path = require('node:path');
+const fs = require('node:fs');
 const app = express();
-const cookieParser = require('cookie-parser');
-const connectToDb = require('./db/db');
-const userRoutes = require('./routes/user.routes');
-const captainRoutes = require('./routes/captain.routes');
-const mapsRoutes = require('./routes/maps.routes');
-const rideRoutes = require('./routes/ride.routes');
-
-connectToDb();
-
-app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use(cookieParser());
-
-
-
-app.get('/', (req, res) => {
-    res.send('Hello World');
-});
-
-app.use('/users', userRoutes);
-app.use('/captains', captainRoutes);
-app.use('/maps', mapsRoutes);
-app.use('/rides', rideRoutes);
-
-
-
-
+const demoOnly = process.env.DEMO_ONLY === 'true';
+app.disable('x-powered-by');
+app.get('/health', (req, res) => res.json({ status: 'ok', mode: demoOnly ? 'demo' : 'development' }));
+if (!demoOnly) {
+    const cors = require('cors');
+    const cookieParser = require('cookie-parser');
+    app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:5173' }));
+    app.use(express.json({ limit: '32kb' }));
+    app.use(express.urlencoded({ extended: true, limit: '32kb' }));
+    app.use(cookieParser());
+    app.use('/users', require('./routes/user.routes'));
+    app.use('/captains', require('./routes/captain.routes'));
+    app.use('/maps', require('./routes/maps.routes'));
+    app.use('/rides', require('./routes/ride.routes'));
+} else {
+    app.use(['/users','/captains','/maps','/rides','/socket.io'], (req,res) => res.status(404).json({ message:'Live operations are disabled in the public demo' }));
+}
+const dist = path.resolve(__dirname, '../frontend/dist');
+if (fs.existsSync(path.join(dist, 'index.html'))) {
+    app.use(express.static(dist));
+    app.get('*', (req,res) => res.sendFile(path.join(dist, 'index.html')));
+} else {
+    app.get('/', (req,res) => res.json({ status:'RideX API', mode:demoOnly?'demo':'development' }));
+}
+app.use((err,req,res,next) => { console.error(err.message); if(res.headersSent) return next(err); res.status(500).json({message:'Server error'}); });
 module.exports = app;
-

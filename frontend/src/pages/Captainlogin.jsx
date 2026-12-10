@@ -21,7 +21,7 @@ const Captainlogin = () => {
       password
     }
 
-    const response = await axios.post(`${import.meta.env.VITE_BASE_URL}/captains/login`, captain)
+    const response = await axios.post(`${import.meta.env.VITE_BASE_URL || (import.meta.env.DEV ? "http://localhost:3000" : "")}/captains/login`, captain)
 
     if (response.status === 200) {
       const data = response.data

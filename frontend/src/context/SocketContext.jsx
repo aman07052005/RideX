@@ -4,7 +4,7 @@ import { io } from 'socket.io-client';
 
 export const SocketContext = createContext();
 
-const socket = io(`${import.meta.env.VITE_BASE_URL}`); // Replace with your server URL
+const socket = io(`${import.meta.env.VITE_BASE_URL || (import.meta.env.DEV ? "http://localhost:3000" : "")}`, { autoConnect: import.meta.env.VITE_PUBLIC_DEMO !== "true" });
 
 const SocketProvider = ({ children }) => {
     useEffect(() => {

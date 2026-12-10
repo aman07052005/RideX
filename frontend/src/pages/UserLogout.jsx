@@ -7,7 +7,7 @@ export const UserLogout = () => {
     const token = localStorage.getItem('token')
     const navigate = useNavigate()
 
-    axios.get(`${import.meta.env.VITE_API_URL}/users/logout`, {
+    axios.get(`${import.meta.env.VITE_API_URL || import.meta.env.VITE_BASE_URL || (import.meta.env.DEV ? "http://localhost:3000" : "")}/users/logout`, {
         headers: {
             Authorization: `Bearer ${token}`
         }

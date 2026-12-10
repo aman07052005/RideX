@@ -25,7 +25,7 @@ module.exports.createRide = async (req, res) => {
 
         ride.otp = ""
 
-        const rideWithUser = await rideModel.findOne({ _id: ride._id }).populate('user');
+        const rideWithUser = await rideModel.findOne({ _id: ride._id }).populate('user', 'fullname');
 
         captainsInRadius.map(captain => {
 
@@ -39,7 +39,7 @@ module.exports.createRide = async (req, res) => {
     } catch (err) {
 
         console.log(err);
-        return res.status(500).json({ message: err.message });
+        if (!res.headersSent) return res.status(500).json({ message: err.message });
     }
 
 };
@@ -76,7 +76,9 @@ module.exports.confirmRide = async (req, res) => {
             data: ride
         })
 
-        return res.status(200).json(ride);
+        const captainView = ride.toObject();
+        delete captainView.otp;
+        return res.status(200).json(captainView);
     } catch (err) {
 
         console.log(err);
@@ -129,5 +131,5 @@ module.exports.endRide = async (req, res) => {
         return res.status(200).json(ride);
     } catch (err) {
         return res.status(500).json({ message: err.message });
-    } s
+    }
 }

@@ -57,7 +57,7 @@ const CaptainHome = () => {
 
     async function confirmRide() {
 
-        const response = await axios.post(`${import.meta.env.VITE_BASE_URL}/rides/confirm`, {
+        const response = await axios.post(`${import.meta.env.VITE_BASE_URL || (import.meta.env.DEV ? "http://localhost:3000" : "")}/rides/confirm`, {
 
             rideId: ride._id,
             captainId: captain._id,
