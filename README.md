@@ -1,369 +1,291 @@
-# RideX – Real-Time Ride Booking Platform
+<div align="center">
 
-A full-stack, real-time ride-booking application inspired by modern mobility platforms. The project provides separate experiences for riders and captains (drivers), with account authentication, ride lifecycle management, map-based location services, and live communication using Socket.IO.
+# RideX · Urban Mobility Lab
 
-> **Project status:** This repository contains the application source code. Add your own MongoDB connection string and Google Maps API keys before running it. Deployment and production hardening are not included by default.
+**Plan smarter. Share the fare. Explore the city.**
 
-## Contents
+A multi-city mobility simulation platform with interactive maps, smart ride recommendations, persistent accounts and real-time rider–driver workflows.
 
-- [Overview](#overview)
-- [Core Features](#core-features)
-- [Technology Stack](#technology-stack)
-- [Application Architecture](#application-architecture)
-- [Repository Structure](#repository-structure)
-- [Prerequisites](#prerequisites)
-- [Environment Configuration](#environment-configuration)
-- [Installation and Local Setup](#installation-and-local-setup)
-- [Application Workflows](#application-workflows)
-- [API Overview](#api-overview)
-- [Real-Time Communication](#real-time-communication)
-- [Security Notes](#security-notes)
-- [Troubleshooting](#troubleshooting)
-- [Future Enhancements](#future-enhancements)
-- [Author](#author)
+[**Explore live demo**](https://ridex-mobility.onrender.com/demo) · [Connected workspace](https://ridex-mobility.onrender.com/workspace) · [Local setup](#run-locally) · [Testing](#testing)
 
-## Overview
+![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
+![Node.js](https://img.shields.io/badge/Node.js-22-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?style=flat-square&logo=mongodb&logoColor=white)
+![Socket.IO](https://img.shields.io/badge/Socket.IO-Realtime-252A34?style=flat-square&logo=socketdotio)
+![Leaflet](https://img.shields.io/badge/Leaflet-Maps-199900?style=flat-square&logo=leaflet&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?style=flat-square&logo=docker&logoColor=white)
 
-The platform connects two types of users:
+</div>
 
-- **Riders:** create an account, search for pickup and destination locations, review ride details, request a ride, and follow the ride status.
-- **Captains:** register with vehicle details, sign in, receive ride requests, accept or manage rides, and update their live location.
+![RideX journey planner with vehicle recommendations, city selection and interactive map](docs/screenshots/journey-planner.webp)
 
-The frontend is built with React and Vite. The backend exposes REST APIs using Node.js and Express, persists application data with MongoDB/Mongoose, and uses Socket.IO for real-time events.
+> **Try it without an account.** Open the public demo, choose a city and two landmarks, calculate a road route if available, compare vehicles and complete a simulated journey. The free Render service may take 50 seconds or more to wake up after inactivity.
+>
+> RideX is an educational portfolio project. It does not provide real transport, payment processing, live GPS tracking or live traffic data.
 
-## Core Features
+## At a glance
 
-### Rider experience
-- Rider registration, login, profile and logout flows
-- Protected rider pages
-- Pickup and destination search
-- Address autocomplete and map-based location support
-- Ride fare/distance/time information through map services
-- Ride request and ride status screens
-- Live ride tracking interface
+| 6 metro cities | 32 curated landmarks | 27 unit tests | 2 experiences |
+| :---: | :---: | :---: | :---: |
+| Delhi to Kolkata | Real geographic coordinates | Passed locally | Public demo & connected workspace |
 
-### Captain experience
-- Captain registration with vehicle information
-- Captain login, profile and logout flows
-- Protected captain pages
-- Receive and respond to ride requests
-- Accept and complete ride workflows
-- Live captain location updates
+## What makes RideX different?
 
-### Backend and real-time capabilities
-- REST API organized into user, captain, map and ride routes
-- MongoDB data models for users, captains, rides and blacklisted tokens
-- Password hashing with bcrypt
-- JWT-based authentication
-- Token blacklist support for logout
-- Socket.IO connection handling and location/event updates
-- Google Maps services for geocoding, distance/time and autocomplete
+| Feature | What it does |
+| --- | --- |
+| **RouteLens** | Interactive Leaflet maps with OpenStreetMap tiles, pickup and destination markers, and optional OSRM road routing. |
+| **RideMatch** | Filters vehicles by passenger capacity and ranks available choices by budget or comfort preference. |
+| **SplitTogether** | Calculates an exact per-person fare split, including integer rounding remainders. |
+| **Multi-city explorer** | Switches among Delhi, Mumbai, Bengaluru, Hyderabad, Chennai and Kolkata with city-specific landmarks. |
+| **Trip journal** | Displays completed/cancelled journeys, ratings and printable receipts in the public demo. |
+| **Driver insights** | Calculates simulated earnings, average ratings, vehicle mix and city-wise activity. |
+| **Connected workspace** | Authenticated rider and driver accounts, MongoDB-backed journeys, real-time status notifications and a read-only administrator dashboard. |
 
-## Technology Stack
+![RideX driver insights in a fresh isolated public demo session](docs/screenshots/driver-insights.webp)
+
+*Driver Insights starts empty in a new demo session and populates as simulated rides are completed. The screenshots show the actual application, not design mockups.*
+
+## Two experiences, one platform
+
+| Explore demo | Connected workspace |
+| --- | --- |
+| No sign-in required | JWT-authenticated accounts |
+| Simulated driver assignment and journey progression | Separate rider and driver accounts coordinate simulated bookings |
+| Temporary, isolated server-side sessions | Persistent account and trip records in MongoDB |
+| Full journey planner, route preview and insights | Role-specific booking, ride actions and admin summaries |
+| `/demo` | `/workspace` |
+
+A shared React sidebar switches between modes without a full page reload. Visited views remain mounted during navigation; account tokens are kept in memory, so a browser refresh requires signing in again. Public demo data never becomes account trip history. Public registration is intended to remain disabled on the hosted deployment; use local test registration for a two-account walkthrough.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    U[Browser] --> R[React + Vite]
+    R --> D[Public demo]
+    R --> W[Connected workspace]
+    R --> L[Leaflet map]
+    L --> O[OpenStreetMap tiles]
+    D -->|REST + session cookie| E[Node.js / Express]
+    W -->|REST + JWT| E
+    W <-->|Socket.IO notifications| S[Workspace socket server]
+    E -->|Demo records| M[Bounded in-memory sessions]
+    E -->|Accounts and rides| DB[(MongoDB / Atlas)]
+    E -->|Optional road routing| OS[OSRM public routing service]
+    E -->|Ride changed| S
+```
+
+The application is a single deployable service. A multi-stage Docker build compiles the React frontend and packages it with Express, which serves both the static UI and API routes. The workspace uses Socket.IO notifications to refresh authoritative ride state from the server; it does not stream actual GPS coordinates. No Redis, Kafka or microservices are required.
+
+### Booking lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> Requested
+    Requested --> Assigned: Driver accepts
+    Assigned --> Arrived: Driver arrives
+    Arrived --> Ongoing: Start journey
+    Ongoing --> Completed: Finish journey
+    Requested --> Cancelled
+    Assigned --> Cancelled
+    Arrived --> Cancelled
+    Completed --> [*]
+    Cancelled --> [*]
+```
+
+The server validates roles, ride ownership and expected state before applying transitions. Conditional updates and MongoDB unique indexes protect against conflicting active bookings and assignments. Completed journeys can be rated by their rider.
+
+## Technology stack
 
 | Layer | Technologies |
-|---|---|
-| Frontend | React 18, Vite, React Router |
-| Styling and animation | Tailwind CSS, GSAP, Remix Icon |
-| Maps | Google Maps JavaScript API, `@react-google-maps/api` |
-| HTTP communication | Axios |
-| Real-time client | Socket.IO Client |
-| Backend | Node.js, Express 4 |
-| Database | MongoDB, Mongoose |
-| Authentication | JSON Web Tokens (JWT), bcrypt |
-| Real-time server | Socket.IO |
-| Map services | Google Maps Geocoding, Distance Matrix and Places APIs |
+| --- | --- |
+| Frontend | React 18, Vite, React Router 7, CSS, Tailwind CSS (existing components) |
+| Backend | Node.js 22 (Docker), Express, REST APIs |
+| Data | MongoDB Atlas / MongoDB, Mongoose 9 |
+| Authentication | JWT, bcrypt 6, role-based authorization |
+| Real-time | Socket.IO / Socket.IO Client |
+| Maps | Leaflet 1.9.4, OpenStreetMap, OSRM |
+| Testing | Node.js built-in test runner, local HTTP + Socket.IO integration test |
+| Deployment | Docker, Render, MongoDB Atlas |
 
-## Application Architecture
+## Repository structure
 
 ```text
-Browser
-  |
-  v
-React + Vite frontend
-  |                         \
-  | REST API (Axios)         \ Socket.IO
-  v                           v
-Express backend <---------- Real-time events
-  |
-  +---- User routes/controllers/services
-  |
-  +---- Captain routes/controllers/services
-  |
-  +---- Ride routes/controllers/services
-  |
-  +---- Maps routes/services ---- Google Maps APIs
-  |
-  v
-MongoDB (Mongoose models)
-```
-
-## Repository Structure
-
-```text
-RideX-Ride-Booking-Platform/
+RideX/
 ├── Backend/
-│   ├── controllers/
-│   ├── db/
-│   ├── middlewares/
-│   ├── models/
-│   ├── routes/
-│   ├── services/
-│   ├── app.js
-│   ├── server.js
-│   ├── socket.js
-│   ├── package.json
-│   ├── package-lock.json
-│   └── .env.example
+│   ├── app.js, server.js
+│   ├── models/                 # Workspace accounts and rides
+│   ├── routes/                 # Demo and workspace REST APIs
+│   ├── services/               # Routing, sessions, auth, rules, sockets
+│   └── tests/                  # Backend unit tests
 ├── frontend/
-│   ├── public/
 │   ├── src/
-│   │   ├── assets/
-│   │   ├── components/
-│   │   ├── context/
-│   │   ├── pages/
-│   │   ├── App.jsx
-│   │   └── main.jsx
-│   ├── index.html
-│   ├── package.json
-│   ├── package-lock.json
-│   ├── vite.config.js
-│   └── .env.example
-├── .gitignore
-└── README.md
+│   │   ├── components/        # CityMap and shared MobilityShell
+│   │   ├── pages/             # Demo and Workspace
+│   │   └── lib/               # Planner, fare and demo API helpers
+│   └── tests/                 # Unit tests and integration smoke test
+├── docs/screenshots/
+├── Dockerfile
+├── .dockerignore
+├── RIDEX_MOBILITY_LAB.md
+└── WORKSPACE-SETUP.md
 ```
 
-## Prerequisites
+Legacy Google Maps-based booking code is retained in the repository but disabled in the deployed demo/workspace configuration. The enhanced experience does not require a Google Maps key.
 
-Install the following before starting:
+## Run locally
 
-- [Node.js](https://nodejs.org/) (LTS recommended) and npm
-- [MongoDB Community Server](https://www.mongodb.com/try/download/community) or a MongoDB Atlas cluster
-- A Google Cloud project with the required Maps APIs enabled and a valid API key
-- Git
+### Option A — Public demo (fastest)
 
-## Environment Configuration
+Prerequisites: Git, Docker, and an internet connection for map tiles and optional routing. Node.js 22 or newer is recommended for running tests outside Docker.
 
-Create local `.env` files from the provided templates. Do not commit real credentials.
+```bash
+git clone --branch ridex-enhancement https://github.com/aman07052005/RideX-Real-Time-Ride-Booking-Platform-.git
+cd RideX-Real-Time-Ride-Booking-Platform-
+docker build -t ridex .
+docker run --rm --name ridex-demo -p 127.0.0.1:3000:3000 ridex
+```
 
-### Backend
+Open <http://localhost:3000/demo>. No database, signup or API key is required. Stop the container with `Ctrl+C`.
 
-In `Backend/`, copy `.env.example` to `.env` and configure:
+### Option B — Connected workspace
 
-```env
+Create an isolated local MongoDB instance. The following commands assume the network, volume and container do not already exist:
+
+```bash
+docker network create ridex-net
+docker volume create ridex-workspace-data
+docker run -d --name ridex-mongo --network ridex-net -v ridex-workspace-data:/data/db mongo:7
+```
+
+Create `Backend/.env.workspace` with the following values. Replace the placeholders with your own private credentials.
+
+```dotenv
+DEMO_ONLY=true
+OSRM_ENABLED=true
+DEMO_SECURE_COOKIE=false
 PORT=3000
-DB_CONNECT=mongodb://127.0.0.1:27017/uber_clone
-JWT_SECRET=replace_with_a_long_random_secret
-GOOGLE_MAPS_API=your_google_maps_api_key
+WORKSPACE_ENABLED=true
+WORKSPACE_SIGNUP=true
+DB_CONNECT=mongodb://ridex-mongo:27017/ridex_workspace_test
+WORKSPACE_JWT_SECRET=REPLACE_WITH_RANDOM_SECRET_AT_LEAST_32_CHARACTERS
+WORKSPACE_ADMIN_EMAIL=admin@example.test
+WORKSPACE_ADMIN_PASSWORD=REPLACE_WITH_UNIQUE_STRONG_PASSWORD
+WORKSPACE_ORIGIN=http://localhost:3004
 ```
 
-| Variable | Purpose |
-|---|---|
-| `PORT` | Port used by the Express/HTTP server |
-| `DB_CONNECT` | MongoDB connection URI |
-| `JWT_SECRET` | Secret used to sign and verify authentication tokens |
-| `GOOGLE_MAPS_API` | Server-side Google Maps API key |
-
-### Frontend
-
-In `frontend/`, copy `.env.example` to `.env` and configure:
-
-```env
-VITE_BASE_URL=http://localhost:3000
-VITE_API_URL=http://localhost:3000
-VITE_GOOGLE_MAPS_API_KEY=your_google_maps_api_key
-```
-
-| Variable | Purpose |
-|---|---|
-| `VITE_BASE_URL` | Backend base URL used by frontend API calls and sockets |
-| `VITE_API_URL` | Backend URL used by logout/API calls in the current source |
-| `VITE_GOOGLE_MAPS_API_KEY` | Browser-side Maps key used by the map component |
-
-**Important:** Vite variables prefixed with `VITE_` are bundled into browser code and are not secret. Restrict the browser Maps key by HTTP referrer and API. Restrict the backend key by API and server environment wherever possible.
-
-### Google Maps APIs
-
-Depending on the Google Cloud project and enabled features, configure the APIs used by the application, including:
-- Maps JavaScript API
-- Geocoding API
-- Distance Matrix API
-- Places API (autocomplete)
-
-Google Cloud may require billing to be enabled. Review current Google Maps Platform requirements and pricing before using the APIs.
-
-## Installation and Local Setup
-
-Run the backend and frontend in separate terminals.
-
-### 1. Clone the repository
+Generate a JWT secret locally using `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. The administrator password must meet the application's 12–72-byte constraints. Use only fictional accounts in the local test environment. The database has no published host port.
 
 ```bash
-git clone https://github.com/aman07052005/RideX-Real-Time-Ride-Booking-Platform.git
-cd RideX-Real-Time-Ride-Booking-Platform
+docker build -t ridex .
+docker run -d --name ridex-workspace --network ridex-net -p 127.0.0.1:3004:3000 --env-file Backend/.env.workspace ridex
+docker logs ridex-workspace
 ```
 
-### 2. Start MongoDB
+Open <http://localhost:3004/workspace>. Register a rider and driver in the same city in separate browser tabs, request a simulated trip, accept it as the driver, advance the status and rate the completed trip. Use the private administrator account to view aggregate statistics.
 
-Start your local MongoDB service, or use a MongoDB Atlas connection string in `Backend/.env`.
+## API overview
 
-### 3. Install and start the backend
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/health` | Application health endpoint |
+| GET | `/api/demo/state` | Isolated demo session and routing status |
+| POST | `/api/demo/route` | Request road route for selected landmarks |
+| POST | `/api/demo/book` | Create a simulated booking |
+| POST | `/api/demo/action`, `/api/demo/rate` | Progress or rate a demo ride |
+| GET | `/api/workspace/config` | Workspace availability and signup configuration |
+| POST | `/api/workspace/register`, `/api/workspace/login` | Account creation (if enabled) and authentication |
+| GET | `/api/workspace/state` | Role-specific data (authenticated) |
+| POST | `/api/workspace/book`, `/api/workspace/action`, `/api/workspace/rate` | Authorized booking, transition and rating actions |
+
+Workspace endpoints require a bearer JWT after login, except for public configuration, registration and login. The authenticated Socket.IO server uses `/workspace-socket` and sends `workspace:changed` notifications to relevant account, city-driver and admin rooms.
+
+## Testing
+
+Run from the repository root (Node.js 22+):
 
 ```bash
-cd Backend
-npm install
+node --test frontend/tests/demo.test.mjs frontend/tests/planner.test.mjs Backend/tests/demo-session.test.js Backend/tests/workspace-rules.test.js
 ```
 
-Create `Backend/.env` using the environment variables described above.
-
-The backend package currently does not define a `dev` or `start` script. Start the server directly:
-
-```bash
-node server.js
-```
-
-The default backend port is `3000` unless `PORT` is configured.
-
-### 4. Install and start the frontend
-
-Open another terminal from the repository root:
+For the production frontend build and dependency audits:
 
 ```bash
 cd frontend
-npm install
-```
-
-Create `frontend/.env` using the frontend configuration above, then run:
-
-```bash
-npm run dev
-```
-
-Open the local URL printed by Vite (normally `http://localhost:5173`).
-
-### 5. Production frontend build
-
-From the `frontend/` directory:
-
-```bash
+npm ci
 npm run build
-npm run preview
+npm audit --omit=dev
+cd ../Backend
+npm ci
+npm audit --omit=dev
+cd ..
 ```
 
-The production build is generated in `frontend/dist/`.
+With the dedicated **local** workspace running on port 3004 and local signup enabled, run:
 
-## Application Workflows
+```bash
+node frontend/tests/workspace-smoke.mjs
+```
 
-### Rider workflow
+The smoke test creates fictional accounts and a simulated ride in the test database. It checks authentication, role restrictions, duplicate booking rejection, Socket.IO notifications, full ride lifecycle, stored history and ratings. Do not run it against the public database.
 
-1. Register or log in as a rider.
-2. Enter pickup and destination locations.
-3. Review available location and trip information.
-4. Request a ride.
-5. Follow ride updates and tracking in the application.
-6. Complete the ride and log out when finished.
+### Verified results — 11 December 2026
 
-### Captain workflow
+| Check | Recorded result |
+| --- | --- |
+| Automated unit tests | 27 passed, 0 failed |
+| Local integration smoke test | Passed |
+| Frontend production build | Passed |
+| npm production dependency audits | 0 reported vulnerabilities in both frontend and backend |
+| Docker runtime | Passed |
+| MongoDB Atlas connectivity | Connected |
+| Render deployment | Successful; public demo opened in Incognito |
 
-1. Register as a captain and provide vehicle details.
-2. Log in to the captain experience.
-3. Share location updates while connected.
-4. Receive and respond to ride requests.
-5. Manage the ride through acceptance and completion.
+These are point-in-time results from the local development and deployment logs, not a continuous integration badge or a security certification. Frontend development dependency warnings remain subject to review. Live OSRM responses and all hosted workspace flows require separate verification.
 
-Actual ride availability and live tracking require the backend, MongoDB, Maps API configuration and both clients to be running with compatible URLs.
+## Deployment and configuration
 
-## API Overview
+The hosted service runs on Render with MongoDB Atlas. Use a single Docker web service built from the repository root, `/health` as the health check, and the following deployment environment settings:
 
-The Express application mounts these route groups:
+| Variable | Hosted setting |
+| --- | --- |
+| `DEMO_ONLY` | `true` |
+| `OSRM_ENABLED` | `true` for light demo use; disable if quota/availability requires |
+| `DEMO_SECURE_COOKIE` | `true` for HTTPS |
+| `PORT` | `3000` (match service configuration) |
+| `WORKSPACE_ENABLED` | `true` for authenticated workspace |
+| `WORKSPACE_SIGNUP` | `false` until registration safeguards are reviewed |
+| `WORKSPACE_ORIGIN` | Exact public HTTPS origin, no trailing slash |
+| `DB_CONNECT` | Private Atlas URI with a dedicated database user |
+| `WORKSPACE_JWT_SECRET` | Unique random secret |
+| `WORKSPACE_ADMIN_EMAIL`, `WORKSPACE_ADMIN_PASSWORD` | Private administrator bootstrap credentials |
 
-| Base path | Purpose |
-|---|---|
-| `/users` | Rider registration, login, profile and logout |
-| `/captains` | Captain registration, login, profile and logout |
-| `/maps` | Coordinates, distance/time and location suggestions |
-| `/rides` | Ride creation and ride lifecycle operations |
+Never commit real environment files. Restrict Atlas network access to required hosting IP ranges, use least-privilege database permissions and rotate exposed credentials. The administrator bootstrap creates an account only when absent; updating the environment password alone does not reset an existing account. Keep the legacy booking routes disabled for this deployment.
 
-Common endpoint patterns documented in the backend include:
+## Scope and limitations
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| `POST` | `/users/register` | Register a rider |
-| `POST` | `/users/login` | Authenticate a rider |
-| `GET` | `/users/profile` | Get authenticated rider profile |
-| `GET` | `/users/logout` | Log out a rider |
-| `POST` | `/captains/register` | Register a captain and vehicle |
-| `POST` | `/captains/login` | Authenticate a captain |
-| `GET` | `/captains/profile` | Get authenticated captain profile |
-| `GET` | `/captains/logout` | Log out a captain |
-| `GET` | `/maps/get-coordinates` | Convert an address to coordinates |
-| `GET` | `/maps/get-distance-time` | Get route distance and estimated time |
-| `GET` | `/maps/get-suggestions` | Get location autocomplete suggestions |
+- Curated public landmarks only; no arbitrary address autocomplete or live user location collection.
+- OSRM provides modeled road distance and travel time, not real-time traffic. If unavailable, estimates are clearly labeled. The workspace preview uses a straight-line map; the public demo can display road geometry.
+- Public map/routing services are subject to usage policies and availability. The backend limits and caches upstream routing requests; the public demo endpoint is not intended for commercial load.
+- Demo sessions are temporary and may expire or disappear after server restart. Workspace trip records are stored in MongoDB.
+- Vehicle movement, rides, revenue and receipts represent simulated data; no real payments or transportation.
+- Free Render hosting can sleep. No performance or uptime guarantee is claimed.
 
-Protected endpoints require the authentication token in the format expected by the backend middleware. Check the route and middleware implementation for exact request payloads and response shapes.
+## Documentation & credits
 
-For detailed request/response examples, see [`Backend/README.md`](Backend/README.md).
+- [Mobility Lab development notes](RIDEX_MOBILITY_LAB.md)
+- [Connected workspace setup](WORKSPACE-SETUP.md)
+- [OpenStreetMap attribution and tile policy](https://operations.osmfoundation.org/policies/tiles/)
+- [OpenStreetMap copyright](https://www.openstreetmap.org/copyright)
+- [Leaflet](https://leafletjs.com/) · [OSRM](https://project-osrm.org/)
 
-## Real-Time Communication
-
-The backend initializes Socket.IO on the same HTTP server as Express. The frontend uses Socket.IO Client to connect to the backend.
-
-The socket implementation includes events for:
-- Joining a socket session with a user ID and user type
-- Updating a captain's location
-- Sending ride-related events to a connected socket ID
-- Handling client disconnections
-
-For production, replace permissive CORS settings with explicit trusted frontend origins and validate socket identity/authorization on the server before accepting sensitive events.
-
-## Security Notes
-
-- Never commit `.env` files, API keys, database credentials or JWT secrets.
-- Use a long, unique JWT secret outside development.
-- Restrict Google Maps keys and rotate any key that has been exposed.
-- Configure explicit CORS origins for deployed environments.
-- Validate and authorize every sensitive REST and socket action.
-- Use HTTPS in production.
-- Review upload, input validation, rate limiting and error handling before public deployment.
-
-## Troubleshooting
-
-**MongoDB connection fails**
-- Confirm MongoDB is running.
-- Check `DB_CONNECT` in `Backend/.env`.
-- Verify Atlas network access and database credentials if using a hosted cluster.
-
-**Maps requests fail**
-- Check both Maps environment variables.
-- Confirm the relevant Google Maps APIs are enabled.
-- Verify API key restrictions and billing configuration.
-
-**Frontend cannot reach the backend**
-- Confirm the backend is running on the configured port.
-- Check `VITE_BASE_URL` and `VITE_API_URL`.
-- Restart Vite after changing environment variables.
-
-**Socket connection fails**
-- Confirm the frontend socket URL points to the backend.
-- Check server availability and CORS configuration.
-- Ensure the backend and frontend are using compatible origins.
-
-## Future Enhancements
-
-- Add automated unit and integration tests
-- Add API documentation with OpenAPI/Swagger
-- Add ride history, ratings and payment integration
-- Improve matching and captain availability logic
-- Add stronger socket authentication and validation
-- Add production deployment guides and CI workflows
-- Add monitoring, structured logging and rate limiting
-
-## Author
-
-**Aman Yadav**
-
-- GitHub: [@aman07052005](https://github.com/aman07052005)
+**Author:** [Aman Yadav · @aman07052005](https://github.com/aman07052005)
 
 ---
+<div align="center">
 
-If you find this project useful, consider giving the repository a ⭐.
+Built as a full-stack engineering portfolio project, with a focus on explainable business logic, reliable booking workflows and accessible demos.
+
+[Explore RideX](https://ridex-mobility.onrender.com/demo)
+
+</div>
